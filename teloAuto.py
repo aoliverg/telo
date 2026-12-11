@@ -56,6 +56,12 @@ except ImportError:
     class I18nManager:
         def __init__(self, **kwargs): pass
         def t(self, key, default=None, **kwargs): return default if default is not None else key
+        
+try:
+    from qr_dialog import QRModalDialog
+except ImportError as e:
+    print(f"⚠️ Error en importar QRModalDialog des de src/: {e}")
+    QRModalDialog = None
 
 
 def carregar_configuracio_yaml(path=CONFIG_YAML_PATH):
@@ -554,6 +560,41 @@ class TeloAutoPyQt(QMainWindow):
             self.log_edit.moveCursor(QTextCursor.MoveOperation.End)
         else:
             print(str(text))
+            
+    #QR
+    
+    def mostrar_dialeg_qr(self):
+        if not getattr(self, 'url_web_server', None):
+            return
+        if QRModalDialog is None:
+            QMessageBox.warning(self, self.t('dialog.error.title', 'Error'), "No s'ha pogut carregar el mòdul qr_dialog.py")
+            return
+        dlg = QRModalDialog(
+            url=self.url_web_server,
+            parent=self,
+            i18n_t=self.t,
+            primary_color=self.color_primary
+        )
+        dlg.exec()
+        
+    def invertir_idiomes(self):
+        lang_in_actual = self.combo_lang_in.currentData()
+        lang_target_actual = self.combo_lang_target.currentData()
+
+        if not lang_in_actual or not lang_target_actual:
+            return
+
+        idx_nou_in = self.combo_lang_in.findData(lang_target_actual)
+        idx_nou_target = self.combo_lang_target.findData(lang_in_actual)
+
+        if idx_nou_in >= 0:
+            self.combo_lang_in.setCurrentIndex(idx_nou_in)
+        if idx_nou_target >= 0:
+            self.combo_lang_target.setCurrentIndex(idx_nou_target)
+
+        # Si la sessió ja està en marxa, reconecta automàticament amb els idiomes invertits
+        if self.session_started and not self.is_paused:
+            self.aplicar_idiomes_manual()
 
     # --- WATCHDOG ANTI-AL·LUCINACIONS ---
     def _obtenir_regles_watchdog(self):
@@ -936,11 +977,22 @@ class TeloAutoPyQt(QMainWindow):
         if self.web_enabled:
             ip = self.emissor.obtenir_ip_local() if hasattr(self.emissor, 'obtenir_ip_local') else "127.0.0.1"
             port = self.emissor.port if hasattr(self.emissor, 'port') else 5000
-            url_auto = f"http://{ip}:{port}"
-            self.ip_label = QLabel(f"{self.t('lbl.web_server', '🌐 Web Server:')} <a href=\"{url_auto}\" style=\"color: {self.color_primary};\">{url_auto}</a>")
+            self.url_web_server = f"http://{ip}:{port}"
+            self.ip_label = QLabel(f"{self.t('lbl.web_server', '🌐 Web Server:')} <a href=\"{self.url_web_server}\" style=\"color: {self.color_primary};\">{self.url_web_server}</a>")
             self.ip_label.setOpenExternalLinks(True)
+            self.ip_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+            header_layout.addWidget(self.ip_label)
+
+            self.btn_qr = QPushButton(self.t('btn.qr', '📱 QR'))
+            self.btn_qr.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_qr.setToolTip(self.t('tooltip.qr', 'Mostrar codi QR del servidor web'))
+            self.btn_qr.clicked.connect(self.mostrar_dialeg_qr)
+            header_layout.addWidget(self.btn_qr)
         else:
+            self.url_web_server = None
             self.ip_label = QLabel(self.t('lbl.web_server_disabled', '🌐 Web Server: <span style="color: #7f8c8d;">Desactivat</span>'))
+            self.ip_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+            header_layout.addWidget(self.ip_label)
 
         self.ip_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
         header_layout.addWidget(self.ip_label)
@@ -1015,6 +1067,12 @@ class TeloAutoPyQt(QMainWindow):
                 idx_target_selected = idx
         self.combo_lang_target.setCurrentIndex(idx_target_selected)
         col_asr.addWidget(self.combo_lang_target)
+
+        self.btn_reverse_langs = QPushButton(self.t('btn.reverse_langs', "⇄ Invertir Idiomes"))
+        self.btn_reverse_langs.setStyleSheet("background-color: #455A64; color: white;")
+        self.btn_reverse_langs.setToolTip(self.t('tooltip.reverse_langs', "Intercanvia la llengua de transcripció i la de traducció"))
+        self.btn_reverse_langs.clicked.connect(self.invertir_idiomes)
+        col_asr.addWidget(self.btn_reverse_langs)
 
         self.btn_aplicar_idiomes = QPushButton(self.t('btn.apply_langs', "⚡ Aplicar Idiomes"))
         self.btn_aplicar_idiomes.setStyleSheet("background-color: #0277BD; color: white;")
@@ -1409,6 +1467,8 @@ class TeloAutoPyQt(QMainWindow):
         self.box_trans_widget.setVisible(enabled)
         if self.transcriptor:
             self.transcriptor.translation_enabled = enabled
+        if hasattr(self, 'btn_reverse_langs'):
+            self.btn_reverse_langs.setEnabled(enabled)
         self.refrescar_projector()
 
     def toggle_projector_window(self):
@@ -1648,6 +1708,9 @@ class TeloAutoPyQt(QMainWindow):
         if hasattr(self, 'lbl_title_total'): self.lbl_title_total.setText(self.t('lbl.total_time', "Temps Total:"))
 
         if hasattr(self, 'log_box'): self.log_box.setTitle(self.t('group.log', "Historial de Transcripció i Traducció"))
+        if hasattr(self, 'btn_qr'): self.btn_qr.setText(self.t('btn.qr', '📱 QR'))
+        
+        if hasattr(self, 'btn_reverse_langs'): self.btn_reverse_langs.setText(self.t('btn.reverse_langs', "⇄ Invertir Idiomes"))
 
     def aplicar_idiomes_manual(self):
         lang_in = self.combo_lang_in.currentData() or CONFIG_AUTO.get('input_language', 'fr')

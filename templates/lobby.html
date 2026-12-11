@@ -53,6 +53,20 @@
             color: #888;
             font-style: italic;
         }
+        .welcome-link {
+            margin-top: 40px;
+            color: #aaa;
+            text-decoration: none;
+            font-size: 0.95rem;
+            border: 1px solid #444;
+            padding: 8px 18px;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+        }
+        .welcome-link:hover {
+            border-color: #00E676;
+            color: #00E676;
+        }
     </style>
 </head>
 <body>
@@ -68,5 +82,7 @@
             <p class="no-channels">No hi ha cap canal actiu en aquest moment. Carrega un fitxer SRT al panell de control.</p>
         {% endif %}
     </div>
+
+    <a href="/welcome" class="welcome-link">Welcome</a>
 </body>
 </html>

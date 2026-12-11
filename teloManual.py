@@ -38,6 +38,12 @@ except ImportError:
     class I18nManager:
         def __init__(self, **kwargs): pass
         def t(self, key, default=None, **kwargs): return default if default is not None else key
+        
+try:
+    from qr_dialog import QRModalDialog
+except ImportError as e:
+    print(f"⚠️ Error en importar QRModalDialog des de src/: {e}")
+    QRModalDialog = None
 
 
 # --- CÀRREGA DE CONFIGURACIÓ UNIFICADA YAML ---
@@ -310,6 +316,20 @@ class TeloManualPyQt(QMainWindow):
         self.inicialitzar_llista_idiomes_per_defecte()
         if self.hdmi_enabled:
             self.detectar_segona_pantalla()
+            
+    def mostrar_dialeg_qr(self):
+        if not getattr(self, 'url_web_server', None):
+            return
+        if QRModalDialog is None:
+            QMessageBox.warning(self, self.t('dialog.error.title', 'Error'), "No s'ha pogut carregar el mòdul qr_dialog.py")
+            return
+        dlg = QRModalDialog(
+            url=self.url_web_server,
+            parent=self,
+            i18n_t=self.t,
+            primary_color=self.color_primary
+        )
+        dlg.exec()
 
     def t(self, key, default=None, **kwargs):
         """Mètode segur de traducció que no entra en conflicte amb variables locals."""
@@ -410,11 +430,22 @@ class TeloManualPyQt(QMainWindow):
         if self.web_enabled:
             ip = self.emissor.obtenir_ip_local() if hasattr(self.emissor, 'obtenir_ip_local') else "127.0.0.1"
             port = self.emissor.port if hasattr(self.emissor, 'port') else 5000
-            url_web = f"http://{ip}:{port}"
-            self.ip_label = QLabel(f"{self.t('lbl.web_server', '🌐 Web Server:')} <a href=\"{url_web}\" style=\"color: {self.color_primary};\">{url_web}</a>")
+            self.url_web_server = f"http://{ip}:{port}"
+            self.ip_label = QLabel(f"{self.t('lbl.web_server', '🌐 Web Server:')} <a href=\"{self.url_web_server}\" style=\"color: {self.color_primary};\">{self.url_web_server}</a>")
             self.ip_label.setOpenExternalLinks(True)
+            self.ip_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+            header_layout.addWidget(self.ip_label)
+
+            self.btn_qr = QPushButton(self.t('btn.qr', '📱 QR'))
+            self.btn_qr.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_qr.setToolTip(self.t('tooltip.qr', 'Mostrar codi QR del servidor web'))
+            self.btn_qr.clicked.connect(self.mostrar_dialeg_qr)
+            header_layout.addWidget(self.btn_qr)
         else:
+            self.url_web_server = None
             self.ip_label = QLabel(self.t('lbl.web_server_disabled', '🌐 Web Server: <span style="color: #7f8c8d;">Desactivat</span>'))
+            self.ip_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+            header_layout.addWidget(self.ip_label)
 
         self.ip_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
         self.ip_label.setStyleSheet("padding: 5px;")
@@ -1154,6 +1185,8 @@ class TeloManualPyQt(QMainWindow):
                 self.t('table.grid.header.time', 'Temps'),
                 self.t('table.grid.header.text', 'Text del Subtítol')
             ])
+            
+        if hasattr(self, 'btn_qr'): self.btn_qr.setText(self.t('btn.qr', '📱 QR'))
 
     def closeEvent(self, event):
         try:

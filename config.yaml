@@ -64,6 +64,11 @@ common:
       font_color: "#00FF66"
       background_color: "#000000"
       max_lines: 1               # Límit per a les ulleres intel·ligents
+      
+    welcome:
+      title: "Benvinguts a l'esdeveniment"
+      subtitle: "Subtitulació i traducció simultània en directe"
+      text: "Escaneja el codi QR amb el teu mòbil per seguir els subtítols en el teu idioma."
 
 
 # ---------------------------------------------------------------------

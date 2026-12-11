@@ -6,6 +6,7 @@ import logging
 from flask import Flask, render_template, request
 from flask_socketio import SocketIO, join_room
 
+import yaml
 log = logging.getLogger('werkzeug')
 log.setLevel(logging.ERROR)
 
@@ -22,6 +23,7 @@ class EmissorWeb:
         self.socketio = SocketIO(self.app, async_mode='threading', cors_allowed_origins="*")
         
         self.mode = mode
+        self.config_full = config_full or {}
         self.host = config_server.get('host', '0.0.0.0')
         self.port = config_server.get('port', 5000)
         self.channels = config_server.get('channels', [])
@@ -29,8 +31,8 @@ class EmissorWeb:
 
         # Resolució dels estils en memòria
         styles_cfg = config_styles
-        if not styles_cfg and config_full:
-            styles_cfg = config_full.get('common', {}).get('styles', {})
+        if not styles_cfg and self.config_full:
+            styles_cfg = self.config_full.get('common', {}).get('styles', {})
         styles_cfg = styles_cfg or {}
 
         self.estils_web = self._processar_estils_web(styles_cfg)
@@ -93,6 +95,33 @@ class EmissorWeb:
         def serve_lobby():
             return render_template('lobby.html', channels=self.channels)
 
+        @self.app.route('/welcome')
+        def pagina_welcome():
+            welcome_cfg = {
+                'title': 'Benvinguts',
+                'subtitle': 'Subtítols en directe',
+                'text': 'Escaneja el codi QR per connectar-te.'
+            }
+            # 1. Comprova si s'ha passat config_full per memòria
+            if self.config_full:
+                welcome_mem = self.config_full.get('common', {}).get('welcome', {})
+                if welcome_mem:
+                    welcome_cfg.update(welcome_mem)
+
+            # 2. Llegeix directament de config.yaml per reflectir canvis en calent
+            config_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config.yaml')
+            if os.path.exists(config_path):
+                try:
+                    with open(config_path, 'r', encoding='utf-8') as f:
+                        cfg_yaml = yaml.safe_load(f) or {}
+                        welcome_yaml = cfg_yaml.get('common', {}).get('welcome', {})
+                        if welcome_yaml:
+                            welcome_cfg.update(welcome_yaml)
+                except Exception as e:
+                    print(f"⚠️ Error llegint welcome de config.yaml: {e}")
+
+            return render_template('welcome.html', welcome_cfg=welcome_cfg)
+
         @self.app.route('/<channel_id>')
         def serve_channel(channel_id):
             ch_info = next((c for c in self.channels if c['id'] == channel_id), None)
@@ -120,7 +149,7 @@ class EmissorWeb:
                 web_cfg=self.estils_web,
                 is_glasses=True
             )
-
+        
         @self.socketio.on('join')
         def on_join(data):
             room = data.get('lang')
